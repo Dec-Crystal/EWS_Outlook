@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-accent="indigo">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EWS Outlook 智能邮件终端</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="splash">
+  <div class="splash-logo">
+    <svg viewBox="0 0 48 48" width="64" height="64"><rect x="4" y="10" width="40" height="28" rx="6" fill="none" stroke="currentColor" stroke-width="3"/><path d="M6 14l18 13 18-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>
+  <div class="splash-title">EWS Outlook 智能邮件终端</div>
+  <div class="splash-sub" id="splash-sub">正在初始化引擎…</div>
+  <div class="splash-bar"><span></span></div>
+</div>
+
+<!-- v1.2 欢迎页 / 连接设置 -->
+<div id="welcome" class="welcome hidden">
+  <div class="welcome-panel">
+    <div class="welcome-head">
+      <div class="brand-icon big">
+        <svg viewBox="0 0 48 48" width="30" height="30"><rect x="4" y="10" width="40" height="28" rx="6" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M6 14l18 13 18-13" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div>
+        <h2>EWS Outlook 智能邮件终端</h2>
+        <p class="muted">企业内网就绪 · Windows 集成认证 · 代理支持 · 双模式连接</p>
+      </div>
+      <button class="icon-btn welcome-close hidden" id="btn-welcome-close" title="关闭"><span data-ico="close"></span></button>
+    </div>
+
+    <div class="welcome-section">
+      <h3>① 连接模式</h3>
+      <div class="mode-cards">
+        <button class="mode-card active" id="w-mode-ews">
+          <div class="mode-title">EWS 服务器直连</div>
+          <div class="mode-desc">直接访问 Exchange 服务器（本地部署 Exchange 2007–2019）。功能完整：规则自动化、OOF、服务端搜索。</div>
+        </button>
+        <button class="mode-card" id="w-mode-outlook">
+          <div class="mode-title">Outlook Classic 本地桥接</div>
+          <div class="mode-desc">通过 COM 接口桥接本机已打开的经典版 Outlook，复用其登录会话。无需服务器地址与密码；部分服务器端功能不可用。</div>
+        </button>
+      </div>
+    </div>
+
+    <div class="welcome-section" id="w-ews-fields">
+      <h3>② 服务器与身份验证</h3>
+      <div class="form-grid">
+        <label>邮箱地址 *<input id="w-email" type="text" placeholder="user@contoso.com"></label>
+        <label>EWS 服务器地址<input id="w-server" type="text" placeholder="mail.contoso.com（留空尝试自动发现）"></label>
+        <label>身份验证
+          <select id="w-auth">
+            <option value="windows">Windows 登录（集成认证，推荐）</option>
+            <option value="ntlm">手动：NTLM（域账号）</option>
+            <option value="basic">手动：Basic（用户名/密码）</option>
+            <option value="digest">手动：Digest</option>
+            <option value="oauth_client_credentials">OAuth 2.0 客户端凭据</option>
+          </select>
+        </label>
+        <label>Exchange 版本<select id="w-version"><option value="">自动协商</option></select></label>
+        <label id="w-row-username" class="hidden">域/用户名<input id="w-username" type="text" placeholder="DOMAIN\user 或 user@domain"></label>
+        <label id="w-row-password" class="hidden">密码<input id="w-password" type="password" placeholder="存入 Windows 凭据库"></label>
+        <label class="toggle-inline"><input type="checkbox" id="w-verify" checked><span class="track"></span>校验 TLS 证书（内网自签证书可关闭）</label>
+        <label class="toggle-inline"><input type="checkbox" id="w-keyring" checked><span class="track"></span>密码存入 Windows 凭据库</label>
+      </div>
+      <div id="w-oauth-fields" class="form-grid hidden">
+        <label>租户 ID<input id="w-tenant" type="text"></label>
+        <label>客户端 ID<input id="w-client" type="text"></label>
+        <label>客户端密钥<input id="w-secret" type="password"></label>
+      </div>
+      <div class="notice" id="w-windows-hint">将使用当前 Windows 登录身份 <b id="w-winuser"></b> 进行 Negotiate/NTLM 集成认证，无需输入密码。若服务器不支持集成认证，请改用手动账号。</div>
+    </div>
+
+    <div class="welcome-section hidden" id="w-outlook-fields">
+      <h3>② Outlook 会话</h3>
+      <div class="outlook-detect-row">
+        <button class="btn btn-primary" id="btn-w-detect"><span data-ico="search"></span>探测已打开的 Outlook</button>
+        <span class="muted" id="w-detect-status">请先打开 Outlook Classic 并登录邮箱</span>
+      </div>
+      <div id="w-store-list" class="store-list"></div>
+      <p class="muted">桥接模式复用 Outlook 已登录的会话，不需要在此输入密码。新版 Outlook（new Outlook）不支持 COM，请使用经典版。</p>
+    </div>
+
+    <div class="welcome-section">
+      <h3>③ 网络代理</h3>
+      <div class="form-grid">
+        <label>代理模式
+          <select id="w-proxy-mode">
+            <option value="system">系统默认代理（推荐）</option>
+            <option value="manual">手动 HTTP 代理</option>
+            <option value="none">直连（不使用代理）</option>
+          </select>
+        </label>
+        <label id="w-row-proxy-url" class="hidden">代理地址<input id="w-proxy-url" type="text" placeholder="http://proxy.contoso.com:8080"></label>
+        <label class="toggle-inline" id="w-row-proxy-follow"><input type="checkbox" id="w-proxy-follow" checked><span class="track"></span>代理认证与邮箱身份验证一致</label>
+        <label class="toggle-inline" id="w-row-proxy-bypass"><input type="checkbox" id="w-proxy-bypass" checked><span class="track"></span>内网地址绕过代理</label>
+      </div>
+      <div class="notice" id="w-proxy-hint">检测到系统代理：<b id="w-sysproxy">读取中…</b><br>
+      代理认证跟随邮箱认证：Windows 登录 → 代理使用当前 Windows 凭据（Negotiate）；手动账号 → 代理使用同一组用户名/密码。</div>
+    </div>
+
+    <div class="welcome-foot">
+      <span class="muted" id="w-foot-hint">完成设置后进入主界面</span>
+      <button class="btn btn-primary btn-lg" id="btn-w-enter"><span data-ico="link"></span>保存并进入</button>
+    </div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 48 48" width="26" height="26"><rect x="4" y="10" width="40" height="28" rx="6" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="M6 14l18 13 18-13" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">EWS 终端</div>
+        <div class="brand-sub">Outlook 智能邮件</div>
+      </div>
+    </div>
+
+    <nav id="nav">
+      <button class="nav-item active" data-view="dashboard"><span class="nav-ico" data-ico="dashboard"></span>仪表盘</button>
+      <button class="nav-item" data-view="mail"><span class="nav-ico" data-ico="mail"></span>邮件<span class="nav-badge hidden" id="nav-unread"></span></button>
+      <button class="nav-item" data-view="search"><span class="nav-ico" data-ico="search"></span>邮件搜索</button>
+      <button class="nav-item" data-view="compose"><span class="nav-ico" data-ico="compose"></span>撰写</button>
+      <button class="nav-item" data-view="productivity"><span class="nav-ico" data-ico="clock"></span>效率中心</button>
+      <button class="nav-item" data-view="analytics"><span class="nav-ico" data-ico="chart"></span>邮件分析</button>
+      <button class="nav-item" data-view="workflow"><span class="nav-ico" data-ico="workflow"></span>自动化工作流</button>
+      <button class="nav-item" data-view="browser"><span class="nav-ico" data-ico="browser"></span>浏览器上传</button>
+      <button class="nav-item" data-view="sheet"><span class="nav-ico" data-ico="chart"></span>数据表</button>
+      <button class="nav-item" data-view="settings"><span class="nav-ico" data-ico="settings"></span>设置</button>
+      <button class="nav-item" data-view="logs"><span class="nav-ico" data-ico="logs"></span>调试日志</button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div id="conn-pill" class="conn-pill offline">
+        <span class="conn-dot"></span>
+        <span id="conn-text">未连接</span>
+      </div>
+      <div id="conn-email" class="conn-email"></div>
+      <div id="conn-mode" class="conn-mode">模式：EWS 直连</div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <header id="topbar">
+      <div class="topbar-title">
+        <h1 id="view-title">仪表盘</h1>
+        <span id="view-sub" class="view-sub"></span>
+      </div>
+      <div class="topbar-actions">
+        <div id="automation-chip" class="chip hidden"><span class="chip-dot"></span><span id="automation-chip-text">自动化运行中</span></div>
+        <button id="btn-notify" class="icon-btn notify-btn" title="通知中心"><span data-ico="bell"></span><span id="notify-badge" class="notify-badge hidden"></span></button>
+        <button id="btn-welcome" class="icon-btn" title="连接设置（欢迎页）"><span data-ico="link"></span></button>
+        <button id="btn-theme" class="icon-btn" title="切换主题"><span data-ico="theme"></span></button>
+        <button id="btn-refresh" class="icon-btn" title="刷新当前视图"><span data-ico="refresh"></span></button>
+        <button id="btn-connect" class="btn btn-primary btn-sm"><span data-ico="link"></span><span id="btn-connect-text">连接</span></button>
+      </div>
+    </header>
+
+    <section id="views">
+      <!-- 仪表盘 -->
+      <div class="view active" id="view-dashboard">
+        <div class="stat-grid" id="stat-grid"></div>
+        <div class="dash-grid">
+          <div class="card">
+            <div class="card-head"><h3>最近未读</h3><button class="btn btn-ghost btn-sm" data-goto="mail">查看全部</button></div>
+            <div id="dash-recent" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>自动化概览</h3><button class="btn btn-ghost btn-sm" data-goto="workflow">管理</button></div>
+            <div id="dash-automation" class="kv-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>启用中的规则</h3><button class="btn btn-ghost btn-sm" data-goto="workflow">编辑</button></div>
+            <div id="dash-rules" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>快捷操作</h3></div>
+            <div class="quick-actions">
+              <button class="btn btn-soft" data-goto="compose">撰写新邮件</button>
+              <button class="btn btn-soft" id="dash-run-now">立即执行一轮自动化</button>
+              <button class="btn btn-soft" data-goto="logs">查看调试日志</button>
+              <button class="btn btn-soft" data-goto="settings">服务器设置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 邮件 -->
+      <div class="view" id="view-mail">
+        <div class="mail-layout">
+          <div class="folder-pane card">
+            <div class="card-head"><h3>文件夹</h3><button class="icon-btn" id="btn-new-folder" title="新建文件夹"><span data-ico="plus"></span></button></div>
+            <div id="quick-folders" class="quick-folders"></div>
+            <div id="folder-tree" class="folder-tree"></div>
+          </div>
+          <div class="mail-main">
+            <div class="mail-toolbar card">
+              <label class="check"><input type="checkbox" id="chk-select-all"><span></span></label>
+              <div class="search-box">
+                <span data-ico="search"></span>
+                <input id="mail-search" type="text" placeholder="搜索主题 / 正文…（回车执行）">
+              </div>
+              <label class="toggle-inline"><input type="checkbox" id="chk-unread-only"><span class="track"></span>仅未读</label>
+              <div class="toolbar-spacer"></div>
+              <div id="bulk-bar" class="bulk-bar hidden">
+                <span id="bulk-count"></span>
+                <button class="btn btn-ghost btn-sm" data-bulk="read">标已读</button>
+                <button class="btn btn-ghost btn-sm" data-bulk="unread">标未读</button>
+                <button class="btn btn-ghost btn-sm" data-bulk="flag">旗标</button>
+                <button class="btn btn-ghost btn-sm" data-bulk="move">移动</button>
+                <button class="btn btn-danger btn-sm" data-bulk="delete">删除</button>
+              </div>
+              <button class="icon-btn" id="btn-mail-refresh" title="刷新列表"><span data-ico="refresh"></span></button>
+            </div>
+            <div id="mail-list" class="mail-list"></div>
+            <div class="mail-pager">
+              <button class="btn btn-ghost btn-sm" id="page-prev">上一页</button>
+              <span id="page-info"></span>
+              <button class="btn btn-ghost btn-sm" id="page-next">下一页</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 邮件搜索 -->
+      <div class="view" id="view-search">
+        <div class="card">
+          <div class="card-head"><h3>邮件智能查找</h3><span class="muted">单次最多返回 50 封，按日期与标题条件组合筛选</span></div>
+          <div class="form-grid">
+            <label>文件夹<select id="search-folder"></select></label>
+            <label>标题包含<input id="search-subject" type="text" placeholder="输入标题关键字"></label>
+            <label>日期字段
+              <select id="search-date-field"><option value="received">收件日期</option><option value="sent">发件日期</option></select>
+            </label>
+            <label>开始日期<input id="search-date-from" type="date"></label>
+            <label>结束日期<input id="search-date-to" type="date"></label>
+            <label class="toggle-inline"><input type="checkbox" id="search-unread"><span class="track"></span>仅未读邮件</label>
+            <label class="toggle-inline"><input type="checkbox" id="search-subfolders"><span class="track"></span>包含子文件夹</label>
+          </div>
+          <div class="compose-foot">
+            <button class="btn btn-ghost" id="btn-search-reset">清空条件</button>
+            <button class="btn btn-primary" id="btn-run-search"><span data-ico="search"></span>开始查找</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>查找结果</h3><span class="muted" id="search-count">尚未搜索</span></div>
+          <div id="search-list" class="mail-list"></div>
+        </div>
+      </div>
+
+      <!-- 撰写 -->
+      <div class="view" id="view-compose">
+        <div class="card compose-card">
+          <div class="card-head"><h3 id="compose-title">撰写新邮件</h3>
+            <div class="compose-mode">
+              <button class="seg active" id="compose-mode-new">新邮件</button>
+              <button class="seg" id="compose-mode-reply">回复</button>
+              <button class="seg" id="compose-mode-forward">转发</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label class="span-all">从模板填充
+              <div class="path-row">
+                <select id="c-template"><option value="">选择模板…</option></select>
+                <button class="btn btn-soft btn-sm" id="btn-save-template">存为模板</button>
+              </div>
+            </label>
+            <label>收件人<input id="c-to" type="text" placeholder="多个地址用逗号分隔"></label>
+            <label>抄送<input id="c-cc" type="text" placeholder="可选"></label>
+            <label>密送<input id="c-bcc" type="text" placeholder="可选"></label>
+            <label>主题<input id="c-subject" type="text" placeholder="邮件主题"></label>
+            <label class="span-all">正文
+              <div class="editor-bar">
+                <label class="toggle-inline"><input type="checkbox" id="c-html"><span class="track"></span>HTML 模式</label>
+                <select id="c-importance"><option value="Normal">普通重要性</option><option value="High">高重要性</option><option value="Low">低重要性</option></select>
+              </div>
+              <textarea id="c-body" rows="12" placeholder="在此输入正文…"></textarea>
+            </label>
+            <div class="span-all attach-row">
+              <button class="btn btn-soft btn-sm" id="btn-attach"><span data-ico="clip"></span>添加附件</button>
+              <div id="attach-list" class="attach-list"></div>
+            </div>
+          </div>
+          <div class="compose-foot">
+            <span id="compose-hint" class="muted"></span>
+            <label class="schedule-inline">定时发送 <input id="c-schedule-at" type="datetime-local"></label>
+            <button class="btn btn-soft" id="btn-schedule-send"><span data-ico="clock"></span>定时发送</button>
+            <button class="btn btn-primary" id="btn-send"><span data-ico="send"></span>发送</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 自动化工作流（规则 / 工作流 / 自动化 统一模块） -->
+      <div class="view" id="view-workflow">
+        <div class="card hub-hero">
+          <div class="hub-eyebrow">AUTOMATION HUB · 自动化工作流中心</div>
+          <h2>一套自定义规则 = 一个工作流 = 一个自动化</h2>
+          <p class="muted">用「条件 → 动作 → 自动运行」三步搭建邮件处理流程。每套工作流都有独立的触发条件、执行动作与运行设置，创建后即可自动扫描邮件并执行。</p>
+          <div class="concept-strip" aria-label="概念说明">
+            <div class="concept-node"><span class="concept-index">01</span><b>自定义规则</b><small>判断邮件是否命中</small></div>
+            <span class="concept-arrow">→</span>
+            <div class="concept-node"><span class="concept-index">02</span><b>工作流</b><small>按顺序执行一组动作</small></div>
+            <span class="concept-arrow">→</span>
+            <div class="concept-node"><span class="concept-index">03</span><b>自动化</b><small>按设置定时扫描运行</small></div>
+          </div>
+          <div class="head-actions hub-actions">
+            <button class="btn btn-primary" id="btn-new-workflow"><span data-ico="plus"></span>新建工作流</button>
+            <button class="btn btn-soft btn-sm" id="btn-auto-now">立即运行全部</button>
+            <button class="btn btn-soft btn-sm" id="btn-auto-toggle">启动引擎</button>
+            <button class="btn btn-ghost btn-sm" id="btn-import-workflow">导入</button>
+            <button class="btn btn-ghost btn-sm" id="btn-export-workflow">导出</button>
+          </div>
+        </div>
+
+        <div class="hub-grid">
+          <div class="card">
+            <div class="card-head"><h3>我的自动化工作流</h3><span class="muted" id="workflow-count"></span></div>
+            <p class="muted" style="font-size:12px;margin:0 0 12px">点击任一工作流即可编辑步骤、参数与独立运行设置；开关用于快速启用或暂停。</p>
+            <div id="workflow-list" class="rules-list"></div>
+          </div>
+          <div>
+            <div class="card">
+              <div class="card-head"><h3>引擎状态</h3></div>
+              <div id="auto-status" class="kv-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>最近一轮结果</h3></div>
+              <div id="auto-last" class="mini-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>全局默认运行参数</h3><span class="muted">未单独设置的工作流将继承这些默认值</span></div>
+          <div class="form-grid">
+            <label>默认扫描文件夹<input id="auto-folder" type="text" placeholder="inbox 或文件夹路径/名称"></label>
+            <label>默认扫描间隔（秒）<input id="auto-interval" type="number" min="15" max="86400"></label>
+            <label>每轮批量上限<input id="auto-batch" type="number" min="1" max="50"></label>
+            <label class="toggle-inline"><input type="checkbox" id="auto-unread"><span class="track"></span>仅处理未读邮件</label>
+            <label class="toggle-inline"><input type="checkbox" id="auto-markread"><span class="track"></span>处理后标记已读</label>
+          </div>
+          <div class="compose-foot"><button class="btn btn-primary" id="btn-save-auto">保存默认参数</button></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>自动化脚本库</h3><button class="btn btn-primary btn-sm" id="btn-script-new"><span data-ico="plus"></span>新建脚本</button></div>
+          <p class="muted" style="font-size:12px;margin:0 0 10px">所有自动化 Python 脚本集中保存在 <code id="script-lib-dir"></code>。在动作里选择「Python 脚本」即可让工作流调用它们；点击「试运行」可带一封样例邮件快速验证。</p>
+          <div id="script-lib-list" class="script-lib"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>执行资源与动作能力</h3><span class="muted">动作所需的目录、超时与安全开关</span></div>
+          <div class="form-grid">
+            <label>附件保存目录
+              <div class="path-row"><input id="wf-attach-dir" type="text"><button class="btn btn-soft btn-sm" data-pick="wf-attach-dir">浏览</button></div>
+            </label>
+            <label>数据导出目录
+              <div class="path-row"><input id="wf-export-dir" type="text"><button class="btn btn-soft btn-sm" data-pick="wf-export-dir">浏览</button></div>
+            </label>
+            <label>脚本产出目录（csv/xlsx 落盘）
+              <div class="path-row"><input id="wf-output-dir" type="text"><button class="btn btn-soft btn-sm" data-pick="wf-output-dir">浏览</button></div>
+            </label>
+            <label>Webhook 超时（秒）<input id="wf-webhook-timeout" type="number" min="1" max="120"></label>
+            <label>命令超时（秒）<input id="wf-command-timeout" type="number" min="1" max="600"></label>
+            <label class="span-all danger-zone">
+              <span class="toggle-inline"><input type="checkbox" id="wf-allow-command"><span class="track"></span>允许工作流执行本地命令（高风险）</span>
+              <span class="muted">启用后，工作流的「执行本地命令」动作才会在本机运行命令。请仅在完全信任工作流来源时开启。</span>
+            </label>
+          </div>
+          <div class="compose-foot"><button class="btn btn-primary" id="btn-save-workflow">保存执行资源</button></div>
+          <div class="card-subhead">可用动作</div>
+          <div id="action-catalog" class="catalog"></div>
+        </div>
+      </div>
+
+      <!-- 效率中心 -->
+      <div class="view" id="view-productivity">
+        <div class="prod-grid">
+          <div class="card">
+            <div class="card-head"><h3>定时发送队列</h3><button class="btn btn-ghost btn-sm" data-goto="compose">去撰写</button></div>
+            <p class="muted rule-tip">到点由后台自动发送（需保持应用运行且已连接）。参照 Mailspring 的 Send Later。</p>
+            <div id="scheduled-list" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>稍后处理</h3></div>
+            <p class="muted rule-tip">邮件暂时移出视线，到点自动放回原文件夹并提醒。参照 Mailspring 的 Snooze。</p>
+            <div id="snoozed-list" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>待回复跟进</h3></div>
+            <p class="muted rule-tip">标记需要回复的邮件，跟踪处理进度。参照 Inbox Zero 的 Reply Zero。</p>
+            <div id="followup-list" class="mini-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>邮件模板</h3><button class="btn btn-primary btn-sm" id="btn-new-template"><span data-ico="plus"></span>新建模板</button></div>
+            <p class="muted rule-tip">常用回复/通知一键填充到撰写页。参照 Mailspring 的 Templates。</p>
+            <div id="template-list" class="mini-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 邮件分析 -->
+      <div class="view" id="view-analytics">
+        <div class="card">
+          <div class="card-head"><h3>发件人排行</h3>
+            <div class="head-actions">
+              <label class="toggle-inline"><input type="checkbox" id="an-unread-only"><span class="track"></span>仅未读</label>
+              <button class="btn btn-ghost btn-sm" id="btn-an-refresh">重新统计</button>
+            </div>
+          </div>
+          <p class="muted rule-tip">扫描收件箱最近 300 封邮件聚合（可切换仅未读）。参照 Inbox Zero 的 Email Analytics 与批量退订思路：对高频营销发件人可逐封退订或一键生成屏蔽规则。</p>
+          <div id="sender-table" class="sender-table"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>本地活动趋势（近 30 天）</h3></div>
+          <p class="muted rule-tip">统计本终端产生的发送、定时、稍后处理、退订、跟进等行为，数据仅存本机。</p>
+          <div id="activity-chart" class="activity-chart"></div>
+          <div id="activity-kinds" class="kv-list" style="margin-top:12px"></div>
+        </div>
+      </div>
+
+      <!-- 设置 -->
+      <div class="view" id="view-settings">
+        <div class="card">
+          <div class="card-head"><h3>连接模式</h3><button class="btn btn-ghost btn-sm" id="btn-open-welcome">打开欢迎页向导</button></div>
+          <div class="mode-cards">
+            <button class="mode-card" id="s-mode-ews">
+              <div class="mode-title">EWS 服务器直连</div>
+              <div class="mode-desc">完整功能：服务端搜索、OOF、规则自动化。</div>
+            </button>
+            <button class="mode-card" id="s-mode-outlook">
+              <div class="mode-title">Outlook Classic 本地桥接</div>
+              <div class="mode-desc">复用本机 Outlook 会话；需 Outlook 保持打开。</div>
+            </button>
+          </div>
+          <div class="notice hidden" id="s-outlook-hint">桥接模式下 OOF 设置不可用；导出为 .msg 格式；垃圾邮件仅移动文件夹。切换模式会断开当前连接。</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>网络代理</h3><button class="btn btn-primary btn-sm" id="btn-save-proxy">保存代理设置</button></div>
+          <div class="form-grid">
+            <label>代理模式
+              <select id="s-proxy-mode">
+                <option value="system">系统默认代理（推荐）</option>
+                <option value="manual">手动 HTTP 代理</option>
+                <option value="none">直连（不使用代理）</option>
+              </select>
+            </label>
+            <label id="s-row-proxy-url" class="hidden">代理地址<input id="s-proxy-url" type="text" placeholder="http://proxy.contoso.com:8080"></label>
+            <label class="toggle-inline"><input type="checkbox" id="s-proxy-follow" checked><span class="track"></span>代理认证与邮箱身份验证一致</label>
+            <label class="toggle-inline"><input type="checkbox" id="s-proxy-bypass" checked><span class="track"></span>内网地址绕过代理</label>
+          </div>
+          <div class="notice" id="s-proxy-status">代理状态：未应用</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>文件保存路径</h3><button class="btn btn-primary btn-sm" id="btn-save-paths">保存路径设置</button></div>
+          <p class="muted" style="font-size:12px;margin:0 0 12px">附件、正文表格与导出文件分别使用独立目录；右键邮件可快速修改。目录不存在时会自动创建，保存前会校验可写性。</p>
+          <div class="path-grid">
+            <label class="path-row"><span>附件保存目录</span><input id="set-attach-dir" type="text" placeholder="D:\邮件附件"><button class="btn btn-ghost btn-sm" data-path-pick="set-attach-dir">浏览…</button></label>
+            <label class="path-row"><span>正文表格目录</span><input id="set-table-dir" type="text" placeholder="D:\邮件表格"><button class="btn btn-ghost btn-sm" data-path-pick="set-table-dir">浏览…</button></label>
+            <label class="path-row"><span>导出文件目录</span><input id="set-export-dir" type="text" placeholder="D:\邮件导出"><button class="btn btn-ghost btn-sm" data-path-pick="set-export-dir">浏览…</button></label>
+          </div>
+          <div class="form-grid" style="margin-top:12px">
+            <label>正文表格格式
+              <select id="set-table-format"><option value="xlsx">xlsx（多表合并为一个工作簿）</option><option value="csv">csv（每个表格独立文件）</option></select>
+            </label>
+            <label class="span-all">文件名模板<input id="set-table-template" type="text" placeholder="{subject}_{date}"><small class="muted">可用变量：{subject} 邮件主题 · {date} 日期(YYYYMMDD) · {time} 时间(HHMMSS) · {index} 表格序号。多表格时自动追加序号，重名自动加后缀。</small></label>
+          </div>
+          <div class="notice hidden" id="set-path-status"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Exchange 服务器（EWS 模式）</h3>
+            <button class="btn btn-primary btn-sm" id="btn-settings-connect">保存并连接</button>
+          </div>
+          <div class="form-grid">
+            <label>邮箱地址 *<input id="s-email" type="text" placeholder="user@contoso.com"></label>
+            <label>EWS 服务器地址<input id="s-server" type="text" placeholder="mail.contoso.com（留空尝试自动发现）"></label>
+            <label>认证方式
+              <select id="s-auth">
+                <option value="windows">Windows 登录（集成认证，推荐）</option>
+                <option value="ntlm">NTLM（域账号）</option>
+                <option value="basic">Basic（用户名/密码）</option>
+                <option value="digest">Digest</option>
+                <option value="oauth_client_credentials">OAuth 2.0 客户端凭据</option>
+              </select>
+            </label>
+            <label>Exchange 版本
+              <select id="s-version"><option value="">自动协商</option></select>
+            </label>
+            <label id="row-username">用户名<input id="s-username" type="text" placeholder="DOMAIN\user 或 user@domain"></label>
+            <label id="row-password">密码<input id="s-password" type="password" placeholder="留空表示不修改已保存密码"></label>
+            <label>访问类型
+              <select id="s-access"><option value="delegate">委派（本人邮箱）</option><option value="impersonation">模拟（管理员代管）</option></select>
+            </label>
+            <label class="toggle-inline"><input type="checkbox" id="s-keyring" checked><span class="track"></span>密码存入 Windows 凭据库</label>
+            <label class="toggle-inline"><input type="checkbox" id="s-verify" checked><span class="track"></span>校验 TLS 证书</label>
+            <label>请求超时（秒）<input id="s-timeout" type="number" min="5" max="600"></label>
+          </div>
+          <div id="oauth-fields" class="form-grid hidden">
+            <label>租户 ID<input id="s-tenant" type="text" placeholder="Azure AD Tenant ID"></label>
+            <label>客户端 ID<input id="s-client" type="text" placeholder="应用注册 Client ID"></label>
+            <label>客户端密钥<input id="s-secret" type="password" placeholder="留空表示不修改"></label>
+            <label>作用域<input id="s-scope" type="text"></label>
+          </div>
+          <div class="notice">本地 Exchange Server 不受微软 EWS 退役计划影响；若连接 Exchange Online，请注意 EWS 已于 2026-10-01 起默认禁用，建议改用 Microsoft Graph。</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>自动答复（外出 / OOF）</h3>
+            <div class="head-actions">
+              <button class="btn btn-ghost btn-sm" id="btn-oof-load">读取当前设置</button>
+              <button class="btn btn-primary btn-sm" id="btn-oof-save">保存自动答复</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label>状态
+              <select id="oof-state"><option value="Disabled">关闭</option><option value="Enabled">始终启用</option><option value="Scheduled">按时间段</option></select>
+            </label>
+            <label>外部收件人范围
+              <select id="oof-audience"><option value="All">所有外部发件人</option><option value="Known">仅联系人</option><option value="None">不答复外部</option></select>
+            </label>
+            <label>开始时间<input id="oof-start" type="datetime-local"></label>
+            <label>结束时间<input id="oof-end" type="datetime-local"></label>
+            <label class="span-all">内部答复正文<textarea id="oof-internal" rows="3" placeholder="对组织内部发件人的自动答复…"></textarea></label>
+            <label class="span-all">外部答复正文<textarea id="oof-external" rows="3" placeholder="对外部发件人的自动答复（留空则与内部相同）…"></textarea></label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>外观</h3></div>
+          <div class="form-grid">
+            <label>主题
+              <select id="ui-theme"><option value="dark">深色</option><option value="light">浅色</option></select>
+            </label>
+            <label>强调色
+              <div id="accent-picker" class="accent-picker"></div>
+            </label>
+            <label class="toggle-inline"><input type="checkbox" id="ui-anim" checked><span class="track"></span>启用动画效果</label>
+            <label>每页邮件数<input id="ui-pagesize" type="number" min="10" max="50"></label>
+          </div>
+          <div class="compose-foot"><button class="btn btn-primary" id="btn-save-ui">保存外观</button></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>个性化</h3><button class="btn btn-primary btn-sm" id="btn-save-personal">保存个性化</button></div>
+          <p class="muted" style="font-size:12px;margin:0 0 12px">界面布局与交互偏好，仅影响本机显示，不影响邮件数据。</p>
+          <div class="form-grid">
+            <label>启动默认视图
+              <select id="p-default-view"><option value="dashboard">仪表盘</option><option value="mail">邮件</option><option value="sheet">数据表</option><option value="productivity">效率中心</option></select>
+            </label>
+            <label>界面密度
+              <select id="p-density"><option value="comfortable">舒适</option><option value="compact">紧凑</option></select>
+            </label>
+            <label>基础字号（px）<input id="p-font-size" type="number" min="11" max="18"></label>
+            <label class="toggle-inline"><input type="checkbox" id="p-show-preview"><span class="track"></span>邮件列表显示正文预览</label>
+            <label class="toggle-inline"><input type="checkbox" id="p-anim"><span class="track"></span>启用界面动画与过渡效果</label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>左侧应用显示</h3><button class="btn btn-primary btn-sm" id="btn-save-nav">保存显示设置</button></div>
+          <p class="muted" style="font-size:12px;margin:0 0 12px">选择需要在左侧导航栏显示的应用。邮件与设置始终显示；隐藏后仍可通过其他入口进入，随时可在此恢复。</p>
+          <div id="nav-visibility-list" class="nav-visibility-grid"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>设置备份与迁移</h3>
+            <div class="head-actions">
+              <button class="btn btn-soft btn-sm" id="btn-export-settings">导出全部设置</button>
+              <button class="btn btn-primary btn-sm" id="btn-import-settings">导入全部设置</button>
+            </div>
+          </div>
+          <p class="muted" style="font-size:12px;line-height:1.7;margin:0">
+            导出为 JSON 文件便于备份或迁移到另一台机器。密码与客户端密钥会替换为占位符，<b>导入时保留本机原凭据</b>，不会覆盖。导入前会二次确认，并自动创建当前设置的备份副本。
+          </p>
+          <div class="notice hidden" id="settings-io-status"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>日志</h3></div>
+          <div class="form-grid">
+            <label class="toggle-inline"><input type="checkbox" id="log-debug"><span class="track"></span>调试模式（记录 EWS 报文细节）</label>
+            <label class="toggle-inline"><input type="checkbox" id="log-console" checked><span class="track"></span>输出到控制台</label>
+          </div>
+          <div class="compose-foot"><button class="btn btn-primary" id="btn-save-log">保存日志设置</button></div>
+        </div>
+      </div>
+
+      <!-- 日志 -->
+      <!-- 数据表 -->
+      <div class="view" id="view-sheet">
+        <div class="card">
+          <div class="card-head">
+            <h3>数据表 <span class="muted" id="sheet-name">工作簿1</span></h3>
+            <div class="head-actions">
+              <button class="btn btn-soft btn-sm" id="sheet-new">新建</button>
+              <button class="btn btn-soft btn-sm" id="sheet-open">打开</button>
+              <button class="btn btn-soft btn-sm" id="sheet-save">保存</button>
+              <button class="btn btn-soft btn-sm" id="sheet-export">导出 xlsx</button>
+              <button class="btn btn-primary btn-sm" id="sheet-new-window" title="在独立窗口中打开新数据表（可同时打开多个）">新窗口打开</button>
+            </div>
+          </div>
+          <div class="sheet-ribbon">
+            <div class="ribbon-head">
+              <div class="ribbon-tabs">
+                <button id="sheet-tab-home" class="ribbon-tab active" data-sheet-tab="home" type="button">开始</button>
+                <button id="sheet-tab-scripts" class="ribbon-tab" data-sheet-tab="scripts" type="button">自动化处理</button>
+              </div>
+              <button id="sheet-options-toggle" class="ribbon-collapse" type="button" aria-expanded="true" title="折叠 / 展开功能区">▾</button>
+              <span class="ribbon-hint">双击单元格直接编辑 · Enter 下移 · Tab 右移</span>
+            </div>
+            <div class="sheet-toolbar" id="sheet-options-body">
+              <div class="ribbon-group" data-group="历史记录">
+                <button class="tool-btn" data-sheet-act="undo" title="撤销">↶</button>
+                <button class="tool-btn" data-sheet-act="redo" title="重做">↷</button>
+              </div>
+              <div class="ribbon-group" data-group="剪贴板">
+                <button class="tool-btn" data-sheet-act="copy" title="复制 (Ctrl+C)">复制</button>
+                <button class="tool-btn" data-sheet-act="cut" title="剪切 (Ctrl+X)">剪切</button>
+                <button class="tool-btn" data-sheet-act="paste" title="粘贴 (Ctrl+V)">粘贴</button>
+                <button class="tool-btn" data-sheet-act="clear" title="清除内容 (Delete)">清除</button>
+              </div>
+              <div class="ribbon-group" data-group="单元格">
+                <button class="tool-btn" data-sheet-act="insert-row" title="在上方插入行">+行</button>
+                <button class="tool-btn" data-sheet-act="insert-col" title="在左侧插入列">+列</button>
+                <button class="tool-btn" data-sheet-act="delete-row" title="删除选中行">-行</button>
+                <button class="tool-btn" data-sheet-act="delete-col" title="删除选中列">-列</button>
+                <button class="tool-btn" data-sheet-act="merge" title="合并选中区域">合并</button>
+                <button class="tool-btn" data-sheet-act="unmerge" title="取消合并">取消合并</button>
+                <button class="tool-btn" data-sheet-act="freeze" title="冻结首行首列">冻结</button>
+              </div>
+              <div class="ribbon-group" data-group="排序与查找">
+                <button class="tool-btn" data-sheet-act="sort-asc" title="按选中列升序">↑ 升序</button>
+                <button class="tool-btn" data-sheet-act="sort-desc" title="按选中列降序">↓ 降序</button>
+                <button class="tool-btn" data-sheet-act="autofit" title="自动列宽">列宽自适应</button>
+                <button class="tool-btn" data-sheet-act="find" title="查找替换 (Ctrl+H)">查找替换</button>
+              </div>
+              <div class="ribbon-group" data-group="字体">
+                <button class="tool-btn" data-sheet-act="bold" title="粗体"><b>B</b></button>
+                <button class="tool-btn" data-sheet-act="italic" title="斜体"><i>I</i></button>
+                <button class="tool-btn" data-sheet-act="underline" title="下划线"><u>U</u></button>
+                <label class="tool-color">字色 <input type="color" id="sheet-font-color" value="#e7ecf6"></label>
+                <label class="tool-color">底色 <input type="color" id="sheet-bg-color" value="#1d2742"></label>
+                <button class="tool-btn" data-sheet-act="clear-bg" title="清除底色">无底色</button>
+              </div>
+              <div class="ribbon-group" data-group="对齐与数字">
+                <select id="sheet-align" class="tool-select" title="对齐方式">
+                  <option value="">默认对齐</option><option value="left">左对齐</option>
+                  <option value="center">居中</option><option value="right">右对齐</option>
+                </select>
+                <select id="sheet-numfmt" class="tool-select" title="数字格式">
+                  <option value="General">常规</option><option value="0">整数</option>
+                  <option value="0.00">两位小数</option><option value="0.00%">百分比</option>
+                  <option value="#,##0">千分位</option><option value="yyyy-mm-dd">日期</option>
+                </select>
+              </div>
+              <div class="ribbon-group" data-group="公式与数据">
+                <button class="tool-btn" id="sheet-fn-min" title="插入 MIN">MIN</button>
+                <button class="tool-btn" id="sheet-fn-max" title="插入 MAX">MAX</button>
+                <button class="tool-btn" id="sheet-fn-match" title="插入 MATCH">MATCH</button>
+                <button class="tool-btn" id="sheet-fn-vlookup" title="插入 VLOOKUP">VLOOKUP</button>
+                <button class="tool-btn" id="sheet-fn-sum" title="插入 SUM">SUM</button>
+                <button class="tool-btn" id="sheet-fn-average" title="插入 AVERAGE">AVERAGE</button>
+                <button class="tool-btn" id="sheet-link-file" title="连接外部数据文件">连接数据</button>
+              </div>
+              <div class="ribbon-group" data-group="条件格式与透视">
+                <button class="tool-btn" id="sheet-cond-fmt" title="条件格式：按规则高亮区域">条件格式…</button>
+                <button class="tool-btn" id="sheet-pivot" title="透视表：分组聚合到新工作表">透视表…</button>
+              </div>
+              <div class="ribbon-group" data-group="工作表">
+                <select id="sheet-tab-select" class="tool-select" title="工作表"></select>
+                <button class="tool-btn" id="sheet-add-tab" title="新建工作表">+ 工作表</button>
+              </div>
+            </div>
+            <div class="sheet-toolbar hidden" id="sheet-scripts-body">
+              <div class="scripts-panel">
+                <div class="scripts-head">
+                  <div class="scripts-head-info">
+                    <b>自动化脚本库</b>
+                    <span class="muted" id="sheet-script-dir">data/sheet_scripts/</span>
+                  </div>
+                  <div class="scripts-actions">
+                    <button class="btn btn-primary btn-sm" id="sheet-script-new"><span data-ico="plus"></span>新建脚本</button>
+                    <button class="btn btn-soft btn-sm" id="sheet-script-refresh">刷新</button>
+                  </div>
+                </div>
+                <p class="muted" style="font-size:12px;margin:0 0 10px">用 Python 自定义对当前工作簿的处理：清洗、转译、规范化、计算、保存等。选中脚本点「执行」即对当前表格生效；「试运行」在临时副本上运行，不会改动数据。</p>
+                <div id="sheet-script-list" class="script-lib"></div>
+                <div class="scripts-out hidden" id="sheet-script-out">
+                  <div class="scripts-out-head">执行结果<button class="icon-btn" id="sheet-script-out-close" title="关闭">✕</button></div>
+                  <pre id="sheet-script-output"></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="formula-bar">
+            <span class="cell-ref" id="sheet-cell-ref">A1</span>
+            <input id="sheet-formula" type="text" placeholder="输入值或公式（以 = 开头），回车确认…">
+            <button class="btn btn-primary btn-sm" id="sheet-apply">应用</button>
+          </div>
+          <div class="sheet-scroll" id="sheet-scroll"><table class="sheet-grid" id="sheet-grid"></table></div>
+          <div class="sheet-status" id="sheet-status">就绪</div>
+        </div>
+        <div class="card sheet-flow-card">
+          <div class="card-head"><h3>邮件 × 表格 工作流</h3></div>
+          <div class="sheet-flow-grid">
+            <div class="flow-box">
+              <h4>邮件 → 表格</h4>
+              <p class="muted">把邮箱文件夹的邮件列表导出为表格，便于统计与归档。</p>
+              <div class="form-grid">
+                <label>文件夹<input id="sheet-src-folder" type="text" value="inbox"></label>
+                <label>最多导出（条）<input id="sheet-src-limit" type="number" min="1" max="200" value="50"></label>
+              </div>
+              <button class="btn btn-primary btn-sm" id="sheet-from-mail">导出邮件到表格</button>
+            </div>
+            <div class="flow-box">
+              <h4>表格 → 邮件</h4>
+              <p class="muted">按「收件人 / 主题 / 正文」列批量发信，需二次确认，单次上限 20 封。</p>
+              <div class="form-grid">
+                <label>收件人列名<input id="sheet-col-to" type="text" value="收件人"></label>
+                <label>主题列名<input id="sheet-col-subject" type="text" value="主题"></label>
+                <label>正文列名<input id="sheet-col-body" type="text" value="正文"></label>
+                <label>最多发送（封）<input id="sheet-send-limit" type="number" min="1" max="20" value="10"></label>
+              </div>
+              <button class="btn btn-primary btn-sm" id="sheet-to-mail">批量发送</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 浏览器网页上传（v2.0） -->
+      <div class="view" id="view-browser">
+        <div class="card">
+          <div class="card-head">
+            <h3>浏览器网页上传</h3>
+            <span class="muted" id="browser-avail"></span>
+          </div>
+          <p class="muted" style="font-size:12px;margin:0 0 12px">配置目标网页与「上传文件 / 确认提交」按钮的选择器，点「执行上传」即可让 Chromium 内核浏览器按步骤自动打开网页 → 点击上传 → 选择文件 → 等待完成 → 确认提交。选择器支持 CSS（如 <code>#fileInput</code>）、<code>xpath=…</code>、<code>text=…</code>。</p>
+          <div class="form-grid">
+            <label class="span-all">目标网页地址（URL）<input id="br-url" type="text" placeholder="https://example.com/upload 或 file:///C:/xxx/upload.html"></label>
+            <label>上传文件按钮选择器<input id="br-upload-sel" type="text" placeholder="#fileInput 或 input[type=file]"></label>
+            <label>确认提交按钮选择器<input id="br-confirm-sel" type="text" placeholder="#submitBtn"></label>
+            <label>待上传文件
+              <div class="path-row"><input id="br-file" type="text" placeholder="csv / xlsx 文件路径"><button class="btn btn-soft btn-sm" data-pick-file="br-file">浏览</button></div>
+            </label>
+            <label>上传完成等待标志（可选）<input id="br-wait-sel" type="text" placeholder="如 #status[data-state=ready]，留空则按秒等待"></label>
+            <label>结果读取元素（可选）<input id="br-result-sel" type="text" placeholder="如 #status，用于读取提交结果"></label>
+            <label class="toggle-inline"><input type="checkbox" id="br-headless" checked><span class="track"></span>无头运行（后台，不显示窗口）</label>
+            <label>超时（秒）<input id="br-timeout" type="number" min="5" max="300" value="30"></label>
+            <label>失败重试次数<input id="br-retries" type="number" min="0" max="5" value="1"></label>
+          </div>
+          <div class="compose-foot">
+            <button class="btn btn-soft btn-sm" id="br-verify">验证选择器</button>
+            <button class="btn btn-soft btn-sm" id="br-check">检测浏览器内核</button>
+            <button class="btn btn-soft btn-sm" id="br-save">保存配置</button>
+            <button class="btn btn-primary" id="br-run">执行上传</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>执行结果</h3><button class="btn btn-ghost btn-sm" id="br-clear">清空</button></div>
+          <pre id="br-output" style="margin:0;padding:12px;font-family:var(--mono,monospace);font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow:auto"></pre>
+        </div>
+      </div>
+
+      <div class="view" id="view-logs">
+        <div class="card log-card">
+          <div class="card-head">
+            <h3>调试日志</h3>
+            <div class="head-actions">
+              <select id="log-level">
+                <option value="DEBUG">DEBUG</option><option value="INFO" selected>INFO</option>
+                <option value="WARNING">WARNING</option><option value="ERROR">ERROR</option>
+              </select>
+              <label class="toggle-inline"><input type="checkbox" id="log-autoscroll" checked><span class="track"></span>自动滚动</label>
+              <button class="btn btn-ghost btn-sm" id="btn-log-pause">暂停</button>
+              <button class="btn btn-ghost btn-sm" id="btn-log-clear">清空</button>
+              <button class="btn btn-soft btn-sm" id="btn-log-save">保存到文件…</button>
+              <button class="btn btn-soft btn-sm" id="btn-log-export">导出到导出目录</button>
+            </div>
+          </div>
+          <div id="log-console" class="log-console"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 阅读抽屉 -->
+<div id="reader" class="drawer hidden">
+  <div class="drawer-mask" data-close-reader></div>
+  <div class="drawer-panel">
+    <div class="drawer-head">
+      <div class="drawer-title">
+        <h2 id="reader-subject"></h2>
+        <div id="reader-meta" class="reader-meta"></div>
+      </div>
+      <button class="icon-btn" data-close-reader title="关闭"><span data-ico="close"></span></button>
+    </div>
+    <div class="drawer-actions">
+      <button class="btn btn-soft btn-sm" id="r-reply">回复</button>
+      <button class="btn btn-soft btn-sm" id="r-reply-all">全部回复</button>
+      <button class="btn btn-soft btn-sm" id="r-forward">转发</button>
+      <button class="btn btn-soft btn-sm" id="r-read-toggle">标为未读</button>
+      <button class="btn btn-soft btn-sm" id="r-flag">旗标</button>
+      <button class="btn btn-soft btn-sm" id="r-move">移动</button>
+      <button class="btn btn-soft btn-sm" id="r-attachments">保存附件</button>
+      <button class="btn btn-soft btn-sm" id="r-run-rules">执行规则</button>
+      <button class="btn btn-soft btn-sm" id="r-snooze">稍后处理</button>
+      <button class="btn btn-soft btn-sm" id="r-followup">待回复</button>
+      <button class="btn btn-soft btn-sm" id="r-unsub">退订</button>
+      <button class="btn btn-soft btn-sm" id="r-eml">导出 EML</button>
+      <button class="btn btn-soft btn-sm" id="r-junk">垃圾邮件</button>
+      <button class="btn btn-danger btn-sm" id="r-delete">删除</button>
+    </div>
+    <div id="reader-attachments" class="reader-attachments"></div>
+    <div id="reader-body" class="reader-body"></div>
+  </div>
+</div>
+
+<!-- 通知中心面板（v2.1：基础入口，会话内有效） -->
+<div id="notify-panel" class="notify-panel hidden">
+  <div class="notify-head">
+    <b>通知中心</b>
+    <div>
+      <button class="btn btn-ghost btn-sm" id="notify-clear">清空</button>
+      <button class="icon-btn" id="notify-close" title="关闭"><span data-ico="close"></span></button>
+    </div>
+  </div>
+  <div id="notify-list" class="notify-list"></div>
+</div>
+
+<!-- 上下文菜单（邮件列表 / 表格网格共用） -->
+<div id="ctx-menu" class="ctx-menu hidden"></div>
+
+<!-- 通用模态 -->
+<div id="modal-root" class="modal-root hidden">
+  <div class="modal-mask" data-close-modal></div>
+  <div class="modal-panel" id="modal-panel"></div>
+</div>
+
+<div id="toasts" class="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>

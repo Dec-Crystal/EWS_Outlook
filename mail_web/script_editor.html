@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>脚本编辑器</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #121a30;
+    --panel-2: #1a2440;
+    --border: #26304e;
+    --text: #e7ecf6;
+    --text-dim: #9aa6c0;
+    --accent: #6366f1;
+    --accent-soft: rgba(99, 102, 241, .16);
+    --ok: #34d399;
+    --err: #f87171;
+    --mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Courier New", monospace;
+  }
+  html[data-theme="light"] {
+    --bg: #f4f6fb;
+    --panel: #ffffff;
+    --panel-2: #eef1f8;
+    --border: #dde3f0;
+    --text: #1c2434;
+    --text-dim: #6b7690;
+    --accent: #4f46e5;
+    --accent-soft: rgba(79, 70, 229, .12);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text); font-size: 13px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  header .title { font-weight: 650; font-size: 14px; white-space: nowrap; }
+  header .sub { color: var(--text-dim); font-size: 11.5px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header .spacer { flex: 1; }
+  .field { display: flex; flex-direction: column; gap: 2px; min-width: 220px; }
+  .field label { font-size: 11px; color: var(--text-dim); }
+  input[type="text"] {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 6px 9px; font-size: 12.5px; outline: none;
+  }
+  input[type="text"]:focus { border-color: var(--accent); }
+  input[readonly] { opacity: .65; }
+  button {
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    border-radius: 6px; padding: 7px 14px; font-size: 12.5px; cursor: pointer; font-family: inherit;
+    transition: background .16s, border-color .16s;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  .status { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .statusbar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 6px 14px; background: var(--panel); border-top: 1px solid var(--border);
+    font-size: 11.5px; color: var(--text-dim); flex-shrink: 0;
+  }
+  .editor-wrap { flex: 1; position: relative; overflow: hidden; background: var(--bg); }
+  pre.code-layer, textarea.input-layer {
+    position: absolute; inset: 0; margin: 0; padding: 16px 18px;
+    font-family: var(--mono); font-size: 14px; line-height: 1.6;
+    white-space: pre; overflow: auto;
+    tab-size: 4; border: none; outline: none;
+  }
+  pre.code-layer { pointer-events: none; color: var(--text); }
+  textarea.input-layer {
+    background: transparent; color: transparent; caret-color: var(--accent);
+    resize: none; -webkit-text-fill-color: transparent;
+  }
+  /* 语法着色 */
+  .tok-keyword { color: #c792ea; font-weight: 600; }
+  .tok-string  { color: #c3e88d; }
+  .tok-comment { color: #54617a; font-style: italic; }
+  .tok-number  { color: #f78c6c; }
+  .tok-func    { color: #82aaff; }
+  .tok-builtin { color: #ffcb6b; }
+  html[data-theme="light"] .tok-keyword { color: #7c3aed; }
+  html[data-theme="light"] .tok-string  { color: #2f855a; }
+  html[data-theme="light"] .tok-comment { color: #a0aec0; }
+  html[data-theme="light"] .tok-number  { color: #c05621; }
+  html[data-theme="light"] .tok-func    { color: #2563eb; }
+  html[data-theme="light"] .tok-builtin { color: #b45309; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="title">Python 脚本编辑器</span>
+    <span class="sub" id="file-sub">—</span>
+    <span class="spacer"></span>
+    <div class="field">
+      <label for="name">脚本文件名</label>
+      <input id="name" type="text" placeholder="如：处理附件.py" spellcheck="false">
+    </div>
+    <button id="save" class="primary">保存</button>
+    <span class="status" id="status"></span>
+  </header>
+  <div class="editor-wrap">
+    <pre class="code-layer" id="code" aria-hidden="true"></pre>
+    <textarea class="input-layer" id="input" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+  </div>
+  <div class="statusbar">
+    <span id="kind-label"></span>
+    <span id="meta-label"></span>
+    <span class="spacer" style="flex:1"></span>
+    <span>语法着色已启用 · 明暗模式随主应用同步</span>
+  </div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const nameField = $("#name"), input = $("#input"), codeLayer = $("#code"), statusEl = $("#status");
+
+function getApi() { return (window.pywebview && window.pywebview.api) || null; }
+
+let currentName = "";
+const paramName = decodeURIComponent((location.hash || "").replace(/^#/, "").trim());
+let editing = !!paramName;   // 有初始名 = 编辑已有脚本；否则 = 新建
+if (editing) currentName = paramName;
+
+function setStatus(msg, cls) {
+  statusEl.textContent = msg; statusEl.className = "status " + (cls || "");
+}
+
+/* ---------- 主题同步 ---------- */
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme || "dark";
+}
+window.__onThemeChange = payload => { try { applyTheme(payload.theme); } catch (e) {} };
+
+/* ---------- Python 语法高亮（无第三方依赖） ---------- */
+const KEYWORDS = "def|return|if|elif|else|for|while|import|from|as|class|try|except|finally|with|lambda|not|and|or|in|is|None|True|False|pass|break|continue|raise|yield|global|nonlocal|assert|del";
+const BUILTINS = "print|len|range|int|float|str|list|dict|set|tuple|enumerate|zip|sum|min|max|sorted|open|isinstance|type|super|getattr|setattr|hasattr|round|abs|any|all|filter|map|next|iter";
+const TOKEN_RE = new RegExp(
+  "(#[^\\n]*)" +                                             // 1 注释
+  "|(\"\"\"[\\s\\S]*?\"\"\"|'''[\\s\\S]*?'''|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*')" +  // 2 字符串
+  "|\\b(" + KEYWORDS + ")\\b" +                              // 3 关键字
+  "|\\b(" + BUILTINS + ")\\b" +                              // 4 内建函数
+  "|\\b(\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b" +            // 5 数字
+  "|([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",                    // 6 函数调用
+  "g"
+);
+function escapeHtml(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function highlight(src) {
+  let out = "", last = 0, m;
+  TOKEN_RE.lastIndex = 0;
+  while ((m = TOKEN_RE.exec(src)) !== null) {
+    out += escapeHtml(src.slice(last, m.index));
+    let cls = "", tok = m[0];
+    if (m[1] !== undefined) cls = "comment";
+    else if (m[2] !== undefined) cls = "string";
+    else if (m[3] !== undefined) cls = "keyword";
+    else if (m[4] !== undefined) cls = "builtin";
+    else if (m[5] !== undefined) cls = "number";
+    else if (m[6] !== undefined) cls = "func";
+    out += cls ? `<span class="tok-${cls}">${escapeHtml(tok)}</span>` : escapeHtml(tok);
+    last = TOKEN_RE.lastIndex;
+  }
+  out += escapeHtml(src.slice(last));
+  return out + "\n";
+}
+function refreshHighlight() {
+  codeLayer.innerHTML = highlight(input.value || "");
+  codeLayer.scrollTop = input.scrollTop;
+  codeLayer.scrollLeft = input.scrollLeft;
+}
+input.addEventListener("input", refreshHighlight);
+input.addEventListener("scroll", () => {
+  codeLayer.scrollTop = input.scrollTop;
+  codeLayer.scrollLeft = input.scrollLeft;
+});
+input.addEventListener("keydown", e => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const s = input.selectionStart, e2 = input.selectionEnd;
+    input.setRangeText("    ", s, e2, "end");
+    input.dispatchEvent(new Event("input"));
+  }
+});
+
+/* ---------- 数据加载与保存 ---------- */
+async function call(method, ...args) {
+  const api = getApi();
+  const fn = api && api[method];
+  if (!fn) throw new Error("未知接口: " + method);
+  const res = await fn(...args);
+  if (res && res.ok === false) throw new Error(res.error || "操作失败");
+  return res ? res.data : null;
+}
+function resolveName() {
+  let n = nameField.value.trim();
+  if (!n) throw new Error("请填写脚本文件名");
+  if (!n.endsWith(".py")) n += ".py";
+  return n;
+}
+async function load() {
+  try {
+    const theme = await call("editor_theme");
+    applyTheme(theme.theme);
+    const info = await call("editor_info");
+    $("#file-sub").textContent = info.dir;
+    $("#kind-label").textContent = (info.kind === "sheet" ? "表格脚本库" : "邮件脚本库");
+    if (editing && currentName) {
+      nameField.value = currentName; nameField.readOnly = true;
+      const r = await call("script_read", currentName);
+      input.value = r.content;
+    } else {
+      nameField.readOnly = false;
+      const r = await call("script_list");
+      input.value = (r.items && r.items.length) ? "" : '# -*- coding: utf-8 -*-\n"""<脚本说明>"""\n\ndef entry(ctx, mails):\n    pass\n';
+    }
+    refreshHighlight();
+    setStatus("就绪");
+  } catch (e) { setStatus(e.message, "err"); }
+}
+async function save() {
+  try {
+    const n = resolveName();
+    const r = editing
+      ? await call("script_save", n, input.value)
+      : await call("script_save", n, input.value);
+    if (r) {
+      setStatus("已保存 " + r.name, "ok");
+      if (!editing) { currentName = r.name; editing = true; nameField.readOnly = true; }
+    }
+  } catch (e) { setStatus(e.message, "err"); }
+}
+$("#save").addEventListener("click", save);
+
+(async function waitBridge() {
+  let waited = 0;
+  while (!getApi() && waited < 10000) {
+    await new Promise(r => setTimeout(r, 80)); waited += 80;
+  }
+  if (getApi()) await load();
+  else setStatus("后端桥接未就绪", "err");
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+
+# ---- IDE / 编辑器 ----
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# ---- 本地运行时数据（含账号信息、邮件内容，不入库）----
+data/app.db
+data/app.db-*
+data/config.json
+data/attachments/
+data/body_tables/
+data/exports/
+data/outputs/
+data/settings_backups/
+data/sheet_scripts/
+data/test_web/
+logs/
+.tmp/
+.workbuddy/
+
+# ---- 操作系统 ----
+.DS_Store
+Thumbs.db
+desktop.ini
