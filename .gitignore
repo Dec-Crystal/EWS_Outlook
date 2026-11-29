@@ -23,7 +23,6 @@ data/body_tables/
 data/exports/
 data/outputs/
 data/settings_backups/
-data/sheet_scripts/
 data/test_web/
 logs/
 .tmp/
